@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="manifest.json">
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+  </script>
+  <title>Аскетичный Редактор</title>
+  <style>
+    /* Аскетичный дизайн */
+    body {
+      margin: 0;
+      padding: 20px;
+      background-color: #f5f5f5;
+      font-family: monospace;
+      display: flex;
+      flex-direction: column;
+      height: 90vh;
+    }
+
+    .toolbar {
+      margin-bottom: 10px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: #fff;
+      border: 1px solid #000;
+      padding: 5px 15px;
+      cursor: pointer;
+      font-family: monospace;
+    }
+
+    button:hover {
+      background: #eee;
+    }
+
+    textarea {
+      flex-grow: 1;
+      width: 100%;
+      padding: 15px;
+      border: 1px solid #ccc;
+      resize: none;
+      outline: none;
+      font-size: 16px;
+      line-height: 1.5;
+      box-sizing: border-box;
+    }
+
+    .status {
+      font-size: 12px;
+      margin-top: 5px;
+      color: #666;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="toolbar">
+    <button onclick="newFile()">Новый файл</button>
+    <button onclick="openFile()">Открыть</button>
+    <button onclick="saveFile()">Сохранить</button>
+  </div>
+
+  <textarea id="editor" placeholder="Начните писать здесь..."></textarea>
+
+  <div id="status" class="status">Файл не выбран</div>
+
+  <script>
+    const editor = document.getElementById('editor');
+    const status = document.getElementById('status');
+    let fileHandle;
+
+    // 1 & 2. Открытие и чтение файла
+    async function openFile() {
+      try {
+        [fileHandle] = await window.showOpenFilePicker({
+          types: [{ description: 'Text Files', accept: { 'text/plain': ['.txt'] } }]
+        });
+        const file = await fileHandle.getFile();
+        const content = await file.text();
+        editor.value = content;
+        status.innerText = `Открыт: ${file.name}`;
+      } catch (err) {
+        console.log('Отмена открытия');
+      }
+    }
+
+    // 3. Сохранение изменений
+    async function saveFile() {
+      if (!fileHandle) {
+        // 4. Если файл новый, вызываем "Сохранить как"
+        return saveFileAs();
+      }
+      try {
+        const writable = await fileHandle.createWritable();
+        await writable.write(editor.value);
+        await writable.close();
+        alert('Сохранено успешно');
+      } catch (err) {
+        alert('Ошибка при сохранении: ' + err.message);
+      }
+    }
+
+    // 4. Создание нового файла и выбор папки для сохранения
+    async function saveFileAs() {
+      try {
+        fileHandle = await window.showSaveFilePicker({
+          suggestedName: 'note.txt',
+          types: [{ description: 'Text Files', accept: { 'text/plain': ['.txt'] } }]
+        });
+        await saveFile();
+        const file = await fileHandle.getFile();
+        status.innerText = `Открыт: ${file.name}`;
+      } catch (err) {
+        console.log('Отмена сохранения');
+      }
+    }
+
+    function newFile() {
+      if (editor.value && !confirm('Несохраненные данные будут потеряны. Продолжить?')) return;
+      editor.value = '';
+      fileHandle = null;
+      status.innerText = 'Новый файл';
+    }
+  </script>
+</body>
+
+</html>
