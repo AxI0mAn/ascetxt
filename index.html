@@ -4,15 +4,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="manifest" href="manifest.json">
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js');
-    }
-  </script>
   <title>Аскетичный Редактор</title>
+  <link rel="manifest" href="manifest.json">
   <style>
-    /* Аскетичный дизайн */
     body {
       margin: 0;
       padding: 20px;
@@ -60,6 +54,11 @@
       color: #666;
     }
   </style>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(console.error);
+    }
+  </script>
 </head>
 
 <body>
@@ -71,7 +70,6 @@
   </div>
 
   <textarea id="editor" placeholder="Начните писать здесь..."></textarea>
-
   <div id="status" class="status">Файл не выбран</div>
 
   <script>
@@ -79,38 +77,75 @@
     const status = document.getElementById('status');
     let fileHandle;
 
-    // 1 & 2. Открытие и чтение файла
+    // Функция автоматического определения кодировки текста (русский/английский)
+    function detectEncoding(uint8Array) {
+      // 1. Проверяем маркер UTF-8 BOM (часто бывает у файлов Windows)
+      if (uint8Array[0] === 0xEF && uint8Array[1] === 0xBB && uint8Array[2] === 0xBF) {
+        return 'utf-8';
+      }
+
+      // 2. Ищем характерные байты кириллицы
+      let utf8Matches = 0;
+      let win1251Matches = 0;
+
+      for (let i = 0; i < uint8Array.length - 1; i++) {
+        // В UTF-8 русские буквы кодируются двумя байтами: первый 0xD0 или 0xD1
+        if ((uint8Array[i] === 0xD0 || uint8Array[i] === 0xD1) &&
+          (uint8Array[i + 1] >= 0x80 && uint8Array[i + 1] <= 0xBF)) {
+          utf8Matches++;
+          i++; // Пропускаем второй байт символа
+        }
+        // В Windows-1251 русские буквы — это одиночные байты от 192 до 255 (А-я)
+        else if (uint8Array[i] >= 0xC0 && uint8Array[i] <= 0xFF) {
+          win1251Matches++;
+        }
+      }
+
+      // Если нашли явные признаки UTF-8 — выбираем её, иначе Windows-1251
+      return utf8Matches > win1251Matches ? 'utf-8' : 'windows-1251';
+    }
+
     async function openFile() {
       try {
         [fileHandle] = await window.showOpenFilePicker({
           types: [{ description: 'Text Files', accept: { 'text/plain': ['.txt'] } }]
         });
+
         const file = await fileHandle.getFile();
-        const content = await file.text();
-        editor.value = content;
-        status.innerText = `Открыт: ${file.name}`;
+        const buffer = await file.arrayBuffer();
+        const uint8Array = new Uint8Array(buffer);
+
+        // Автоопределение
+        const encoding = detectEncoding(uint8Array);
+
+        // Декодируем с правильной кодировкой
+        const decoder = new TextDecoder(encoding);
+        editor.value = decoder.decode(uint8Array);
+
+        status.innerText = `Открыт: ${file.name} (Кодировка определена автоматически: ${encoding.toUpperCase()})`;
       } catch (err) {
-        console.log('Отмена открытия');
+        console.log('Отмена открытия или ошибка', err);
       }
     }
 
-    // 3. Сохранение изменений
     async function saveFile() {
       if (!fileHandle) {
-        // 4. Если файл новый, вызываем "Сохранить как"
         return saveFileAs();
       }
       try {
         const writable = await fileHandle.createWritable();
+        // Сохраняем всегда в современном UTF-8 (стандарт для веба)
         await writable.write(editor.value);
         await writable.close();
+
+        const file = await fileHandle.getFile();
+        status.innerText = `Сохранено. Открыт: ${file.name} (UTF-8)`;
         alert('Сохранено успешно');
       } catch (err) {
         alert('Ошибка при сохранении: ' + err.message);
       }
     }
 
-    // 4. Создание нового файла и выбор папки для сохранения
     async function saveFileAs() {
       try {
         fileHandle = await window.showSaveFilePicker({
@@ -118,8 +153,6 @@
           types: [{ description: 'Text Files', accept: { 'text/plain': ['.txt'] } }]
         });
         await saveFile();
-        const file = await fileHandle.getFile();
-        status.innerText = `Открыт: ${file.name}`;
       } catch (err) {
         console.log('Отмена сохранения');
       }
