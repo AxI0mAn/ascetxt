@@ -5,144 +5,613 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Аскетичный Редактор</title>
-  <link rel="manifest" href="manifest.json">
   <style>
+    :root {
+      /* Светлая тема */
+      --bg-color: #f5f5f5;
+      --editor-bg: #ffffff;
+      --text-color: #333333;
+      --btn-bg: #ffffff;
+      --btn-border: #cccccc;
+      --btn-text: #333333;
+      --btn-hover-bg: #e6e6e6;
+      --border-color: #cccccc;
+      --status-color: #666666;
+      --modal-bg: #ffffff;
+      --modal-overlay: rgba(0, 0, 0, 0.4);
+      --list-hover: #f0f0f0;
+      --mark-bg: #ffeb3b;
+      --mark-color: #000000;
+    }
+
+    [data-theme="dark"] {
+      /* Тёмная тема */
+      --bg-color: #121212;
+      --editor-bg: #1e1e1e;
+      --text-color: #e0e0e0;
+      --btn-bg: #2d2d2d;
+      --btn-border: #444444;
+      --btn-text: #e0e0e0;
+      --btn-hover-bg: #3d3d3d;
+      --border-color: #333333;
+      --status-color: #aaaaaa;
+      --modal-bg: #252525;
+      --modal-overlay: rgba(0, 0, 0, 0.7);
+      --list-hover: #333333;
+      --mark-bg: #f57f17;
+      --mark-color: #ffffff;
+    }
+
     body {
       margin: 0;
       padding: 20px;
-      background-color: #f5f5f5;
+      background-color: var(--bg-color);
+      color: var(--text-color);
       font-family: monospace;
       display: flex;
       flex-direction: column;
       height: 90vh;
+      transition: background-color 0.2s, color 0.2s;
     }
 
     .toolbar {
       margin-bottom: 10px;
       display: flex;
       gap: 10px;
+      align-items: center;
+      justify-content: space-between;
       flex-wrap: wrap;
     }
 
+    .file-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .search-and-theme {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .search-container {
+      display: flex;
+      align-items: center;
+    }
+
+    .search-input {
+      background-color: var(--btn-bg);
+      border: 1px solid var(--btn-border);
+      color: var(--btn-text);
+      padding: 7px 10px;
+      font-family: monospace;
+      font-size: 14px;
+      outline: none;
+      width: 160px;
+    }
+
+    .search-count {
+      font-size: 12px;
+      color: var(--status-color);
+      margin-left: 8px;
+      min-width: 45px;
+    }
+
     button {
-      background: #fff;
-      border: 1px solid #000;
-      padding: 5px 15px;
+      background-color: var(--btn-bg);
+      border: 1px solid var(--btn-border);
+      color: var(--btn-text);
+      padding: 7px 15px;
       cursor: pointer;
       font-family: monospace;
+      font-size: 14px;
     }
 
     button:hover {
-      background: #eee;
+      background-color: var(--btn-hover-bg);
     }
 
-    textarea {
+    .theme-toggle {
+      border-radius: 20px;
+      font-weight: bold;
+    }
+
+    /* --- Редактор contenteditable --- */
+    .editor {
       flex-grow: 1;
       width: 100%;
       padding: 15px;
-      border: 1px solid #ccc;
-      resize: none;
-      outline: none;
-      font-size: 16px;
+      border: 1px solid var(--border-color);
+      background-color: var(--editor-bg);
+      color: var(--text-color);
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 15px;
       line-height: 1.5;
+      outline: none;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-wrap: break-word;
       box-sizing: border-box;
     }
 
-    .status {
+    .editor:empty::before {
+      content: attr(placeholder);
+      color: var(--status-color);
+      cursor: text;
+    }
+
+    /* Подсветка идеальна, так как находится ПРЯМО ВНУТРИ текста */
+    mark {
+      background-color: var(--mark-bg);
+      color: var(--mark-color);
+      border-radius: 2px;
+      padding: 0 1px;
+      margin: 0;
+    }
+
+    .status-bar {
       font-size: 12px;
       margin-top: 5px;
-      color: #666;
+      color: var(--status-color);
+    }
+
+    /* Модальные окна */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--modal-overlay);
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+
+    .modal-content {
+      background-color: var(--modal-bg);
+      border: 1px solid var(--btn-border);
+      padding: 20px;
+      width: 90%;
+      max-width: 500px;
+      max-height: 70vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 15px;
+      font-weight: bold;
+    }
+
+    .recent-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      overflow-y: auto;
+      flex-grow: 1;
+    }
+
+    .recent-item {
+      padding: 10px;
+      border-bottom: 1px solid var(--border-color);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .recent-item:hover {
+      background-color: var(--list-hover);
+    }
+
+    .recent-item-name {
+      font-weight: bold;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 70%;
+    }
+
+    .recent-item-date {
+      font-size: 11px;
+      color: var(--status-color);
+    }
+
+    .close-btn {
+      padding: 2px 8px;
+    }
+
+    .message-modal-body {
+      margin-bottom: 20px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+    }
+
+    .message-modal-footer {
+      display: flex;
+      justify-content: flex-end;
     }
   </style>
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(console.error);
-    }
-  </script>
 </head>
 
 <body>
 
   <div class="toolbar">
-    <button onclick="newFile()">Новый файл</button>
-    <button onclick="openFile()">Открыть</button>
-    <button onclick="saveFile()">Сохранить</button>
+    <div class="file-actions">
+      <button onclick="newFile()">Новый файл</button>
+      <button onclick="openFile()">Открыть</button>
+      <button onclick="openRecentModal()">Недавние</button>
+      <button onclick="saveFile()">Сохранить</button>
+    </div>
+
+    <div class="search-and-theme">
+      <div class="search-container">
+        <input type="text" id="searchInput" class="search-input" placeholder="Поиск (мин. 2)..."
+          oninput="handleSearch()">
+        <span id="searchCount" class="search-count"></span>
+      </div>
+
+      <button id="themeToggle" class="theme-toggle" onclick="toggleTheme()">
+        ☀️ Светлая
+      </button>
+    </div>
   </div>
 
-  <textarea id="editor" placeholder="Начните писать здесь..."></textarea>
-  <div id="status" class="status">Файл не выбран</div>
+  <!-- Редактор contenteditable без подложек -->
+  <div id="editor" class="editor" contenteditable="true" spellcheck="false" placeholder="Начните писать здесь..."
+    oninput="handleInput()"></div>
+
+  <div id="statusEl" class="status-bar">Файл не выбран</div>
+
+  <!-- Модальное окно недавних файлов -->
+  <div id="recentModal" class="modal" onclick="closeRecentModal(event)">
+    <div class="modal-content" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <span>Недавние файлы (макс. 24)</span>
+        <button class="close-btn" onclick="closeRecentModal()">✕</button>
+      </div>
+      <ul id="recentList" class="recent-list"></ul>
+    </div>
+  </div>
+
+  <!-- Универсальное модальное окно для сообщений -->
+  <div id="messageModal" class="modal" onclick="closeMessageModal(event)">
+    <div class="modal-content" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <span id="messageModalTitle">Уведомление</span>
+        <button class="close-btn" onclick="closeMessageModal()">✕</button>
+      </div>
+      <div id="messageModalBody" class="message-modal-body"></div>
+      <div class="message-modal-footer">
+        <button onclick="closeMessageModal()">ОК</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     const editor = document.getElementById('editor');
-    const status = document.getElementById('status');
-    let fileHandle;
+    const searchInput = document.getElementById('searchInput');
+    const searchCount = document.getElementById('searchCount');
 
-    // Функция автоматического определения кодировки текста (русский/английский)
-    function detectEncoding(uint8Array) {
-      // 1. Проверяем маркер UTF-8 BOM (часто бывает у файлов Windows)
-      if (uint8Array[0] === 0xEF && uint8Array[1] === 0xBB && uint8Array[2] === 0xBF) {
-        return 'utf-8';
-      }
+    const statusEl = document.getElementById('statusEl');
+    const themeToggle = document.getElementById('themeToggle');
+    const recentModal = document.getElementById('recentModal');
+    const recentList = document.getElementById('recentList');
+    const messageModal = document.getElementById('messageModal');
+    const messageModalTitle = document.getElementById('messageModalTitle');
+    const messageModalBody = document.getElementById('messageModalBody');
 
-      // 2. Ищем характерные байты кириллицы
-      let utf8Matches = 0;
-      let win1251Matches = 0;
+    let fileHandle = null;
+    const MAX_RECENT = 24;
 
-      for (let i = 0; i < uint8Array.length - 1; i++) {
-        // В UTF-8 русские буквы кодируются двумя байтами: первый 0xD0 или 0xD1
-        if ((uint8Array[i] === 0xD0 || uint8Array[i] === 0xD1) &&
-          (uint8Array[i + 1] >= 0x80 && uint8Array[i + 1] <= 0xBF)) {
-          utf8Matches++;
-          i++; // Пропускаем второй байт символа
-        }
-        // В Windows-1251 русские буквы — это одиночные байты от 192 до 255 (А-я)
-        else if (uint8Array[i] >= 0xC0 && uint8Array[i] <= 0xFF) {
-          win1251Matches++;
-        }
-      }
-
-      // Если нашли явные признаки UTF-8 — выбираем её, иначе Windows-1251
-      return utf8Matches > win1251Matches ? 'utf-8' : 'windows-1251';
+    // Всплывающие подсказки / Уведомления
+    function showAlert(text, title = 'Уведомление') {
+      messageModalTitle.innerText = title;
+      messageModalBody.innerText = text;
+      messageModal.style.display = 'flex';
     }
 
+    function closeMessageModal(event) {
+      if (!event || event.target === messageModal || event.target.classList.contains('close-btn') || event.target.tagName === 'BUTTON') {
+        messageModal.style.display = 'none';
+      }
+    }
+
+    // --- Управление текстом в contenteditable ---
+    function getText() {
+      return editor.innerText || '';
+    }
+
+    function setText(text) {
+      editor.innerText = text;
+    }
+
+    function handleInput() {
+      handleSearch();
+    }
+
+    // --- Сохранение и восстановление каретки (курсора) ---
+    function saveCaretPosition(context) {
+      const selection = window.getSelection();
+      if (!selection.rangeCount) return 0;
+      const range = selection.getRangeAt(0);
+      const preTreeRange = range.cloneRange();
+      preTreeRange.selectNodeContents(context);
+      preTreeRange.setEnd(range.startContainer, range.startOffset);
+      return preTreeRange.toString().length;
+    }
+
+    function restoreCaretPosition(context, chars) {
+      if (chars < 0) return;
+      const selection = window.getSelection();
+      const range = document.createRange();
+      let currentLen = 0;
+      let found = false;
+
+      function traverseNodes(node) {
+        if (found) return;
+        if (node.nodeType === 3) { // Текстовый узел
+          const nextLen = currentLen + node.length;
+          if (chars <= nextLen) {
+            range.setStart(node, chars - currentLen);
+            range.collapse(true);
+            found = true;
+          } else {
+            currentLen = nextLen;
+          }
+        } else {
+          for (let child of node.childNodes) {
+            traverseNodes(child);
+            if (found) break;
+          }
+        }
+      }
+
+      traverseNodes(context);
+      if (found) {
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    }
+
+    // --- Живой поиск и подсветка ---
+    function escapeHTML(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function handleSearch() {
+      const text = getText();
+      const query = searchInput.value;
+
+      // Если фокус в редакторе — сохраняем позицию каретки
+      const isEditorFocused = document.activeElement === editor;
+      const caretPos = isEditorFocused ? saveCaretPosition(editor) : -1;
+
+      if (!query || query.length < 2) {
+        setText(text);
+        searchCount.innerText = '';
+        if (isEditorFocused) restoreCaretPosition(editor, caretPos);
+        return;
+      }
+
+      const escapedQuery = escapeHTML(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      let matchCount = 0;
+
+      const highlightedHTML = escapeHTML(text).replace(
+        new RegExp(escapedQuery, 'gi'),
+        (match) => {
+          matchCount++;
+          return `<mark>${match}</mark>`;
+        }
+      );
+
+      editor.innerHTML = highlightedHTML;
+      searchCount.innerText = matchCount > 0 ? `Найдено: ${matchCount}` : '0 совп.';
+
+      if (isEditorFocused) {
+        restoreCaretPosition(editor, caretPos);
+      }
+    }
+
+    // --- Тема ---
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('theme', theme);
+      themeToggle.innerText = theme === 'dark' ? '🌙 Тёмная' : '☀️ Светлая';
+    }
+
+    function toggleTheme() {
+      const current = localStorage.getItem('theme') || 'light';
+      applyTheme(current === 'light' ? 'dark' : 'light');
+    }
+
+    applyTheme(localStorage.getItem('theme') || 'light');
+
+    // --- Хранение дескрипторов файлов в IndexedDB ---
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open('TextEditorDB', 1);
+        request.onupgradeneeded = () => {
+          request.result.createObjectStore('recentHandles', { keyPath: 'name' });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function saveHandleToRecent(handle) {
+      const db = await openDB();
+      const tx = db.transaction('recentHandles', 'readwrite');
+      const store = tx.objectStore('recentHandles');
+
+      const allItems = await new Promise(resolve => {
+        const req = store.getAll();
+        req.onsuccess = () => resolve(req.result || []);
+      });
+
+      const newItem = {
+        name: handle.name,
+        handle: handle,
+        timestamp: Date.now(),
+        date: new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString().slice(0, 5)
+      };
+
+      let list = allItems.filter(item => item.name !== handle.name);
+      list.push(newItem);
+      list.sort((a, b) => b.timestamp - a.timestamp);
+
+      if (list.length > MAX_RECENT) {
+        list = list.slice(0, MAX_RECENT);
+      }
+
+      store.clear();
+      for (const item of list) {
+        store.put(item);
+      }
+    }
+
+    async function getRecentHandles() {
+      const db = await openDB();
+      const tx = db.transaction('recentHandles', 'readonly');
+      const store = tx.objectStore('recentHandles');
+
+      return new Promise(resolve => {
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const list = req.result || [];
+          list.sort((a, b) => b.timestamp - a.timestamp);
+          resolve(list);
+        };
+      });
+    }
+
+    async function openRecentModal() {
+      const list = await getRecentHandles();
+      recentList.innerHTML = '';
+
+      if (list.length === 0) {
+        recentList.innerHTML = '<li class="recent-item" style="cursor:default;">Список пуст</li>';
+      } else {
+        list.forEach((item) => {
+          const li = document.createElement('li');
+          li.className = 'recent-item';
+          li.onclick = () => loadRecentFile(item.handle);
+          li.innerHTML = `
+                        <span class="recent-item-name">${item.name}</span>
+                        <span class="recent-item-date">${item.date}</span>
+                    `;
+          recentList.appendChild(li);
+        });
+      }
+
+      recentModal.style.display = 'flex';
+    }
+
+    function closeRecentModal(event) {
+      if (!event || event.target === recentModal || event.target.classList.contains('close-btn')) {
+        recentModal.style.display = 'none';
+      }
+    }
+
+    async function loadRecentFile(targetHandle) {
+      try {
+        let permission = await targetHandle.queryPermission({ mode: 'read' });
+        if (permission !== 'granted') {
+          permission = await targetHandle.requestPermission({ mode: 'read' });
+        }
+
+        if (permission !== 'granted') {
+          showAlert('Нет доступа к файлу.', 'Ошибка доступа');
+          return;
+        }
+
+        const file = await targetHandle.getFile();
+        const buffer = await file.arrayBuffer();
+        const uint8Arr = new Uint8Array(buffer);
+        const encoding = detectEncoding(uint8Arr);
+
+        setText(new TextDecoder(encoding).decode(uint8Arr));
+        fileHandle = targetHandle;
+
+        statusEl.innerText = `Открыт из недавних: ${file.name} (${encoding.toUpperCase()})`;
+
+        handleSearch();
+        await saveHandleToRecent(targetHandle);
+        closeRecentModal();
+
+      } catch (err) {
+        showAlert(`Файл "${targetHandle.name}" недоступен!\nВозможно, он был удален или перемещен на ПК.`, 'Ошибка открытия');
+      }
+    }
+
+    // --- Автоопределение кодировки ---
+    function detectEncoding(uint8Array) {
+      if (uint8Array[0] === 0xEF && uint8Array[1] === 0xBB && uint8Array[2] === 0xBF) return 'utf-8';
+      let utf8 = 0, win = 0;
+      for (let i = 0; i < uint8Array.length - 1; i++) {
+        if ((uint8Array[i] === 0xD0 || uint8Array[i] === 0xD1) && (uint8Array[i + 1] >= 0x80 && uint8Array[i + 1] <= 0xBF)) {
+          utf8++; i++;
+        } else if (uint8Array[i] >= 0xC0 && uint8Array[i] <= 0xFF) {
+          win++;
+        }
+      }
+      return utf8 > win ? 'utf-8' : 'windows-1251';
+    }
+
+    // --- Файловые операции ---
     async function openFile() {
       try {
         [fileHandle] = await window.showOpenFilePicker({
           types: [{ description: 'Text Files', accept: { 'text/plain': ['.txt'] } }]
         });
-
         const file = await fileHandle.getFile();
         const buffer = await file.arrayBuffer();
-        const uint8Array = new Uint8Array(buffer);
+        const uint8Arr = new Uint8Array(buffer);
+        const encoding = detectEncoding(uint8Arr);
 
-        // Автоопределение
-        const encoding = detectEncoding(uint8Array);
+        setText(new TextDecoder(encoding).decode(uint8Arr));
+        statusEl.innerText = `Открыт: ${file.name} (${encoding.toUpperCase()})`;
 
-        // Декодируем с правильной кодировкой
-        const decoder = new TextDecoder(encoding);
-        editor.value = decoder.decode(uint8Array);
+        handleSearch();
+        await saveHandleToRecent(fileHandle);
 
-        status.innerText = `Открыт: ${file.name} (Кодировка определена автоматически: ${encoding.toUpperCase()})`;
-      } catch (err) {
-        console.log('Отмена открытия или ошибка', err);
-      }
+      } catch (err) { console.log('Отмена открытия'); }
     }
 
     async function saveFile() {
-      if (!fileHandle) {
-        return saveFileAs();
-      }
+      if (!fileHandle) return saveFileAs();
       try {
-        const writable = await fileHandle.createWritable();
-        // Сохраняем всегда в современном UTF-8 (стандарт для веба)
-        await writable.write(editor.value);
-        await writable.close();
+        let permission = await fileHandle.queryPermission({ mode: 'readwrite' });
+        if (permission !== 'granted') {
+          permission = await fileHandle.requestPermission({ mode: 'readwrite' });
+        }
 
+        if (permission !== 'granted') {
+          showAlert('Нет разрешения на запись в файл.', 'Ошибка');
+          return;
+        }
+
+        const writable = await fileHandle.createWritable();
+        await writable.write(getText());
+        await writable.close();
         const file = await fileHandle.getFile();
-        status.innerText = `Сохранено. Открыт: ${file.name} (UTF-8)`;
-        alert('Сохранено успешно');
+        statusEl.innerText = `Сохранено: ${file.name} (UTF-8)`;
+
+        await saveHandleToRecent(fileHandle);
       } catch (err) {
-        alert('Ошибка при сохранении: ' + err.message);
+        showAlert('Ошибка при сохранении: ' + err.message, 'Ошибка');
       }
     }
 
@@ -153,16 +622,14 @@
           types: [{ description: 'Text Files', accept: { 'text/plain': ['.txt'] } }]
         });
         await saveFile();
-      } catch (err) {
-        console.log('Отмена сохранения');
-      }
+      } catch (err) { console.log('Отмена сохранения'); }
     }
 
     function newFile() {
-      if (editor.value && !confirm('Несохраненные данные будут потеряны. Продолжить?')) return;
-      editor.value = '';
+      setText('');
       fileHandle = null;
-      status.innerText = 'Новый файл';
+      statusEl.innerText = 'Новый файл';
+      handleSearch();
     }
   </script>
 </body>
